@@ -21,7 +21,7 @@ public class TableService {
     private final RestaurantRepository restaurantRepository;
     private final QrCodeGenerator qrCodeGenerator;
 
-    private static final String CUSTOMER_APP_BASE_URL = "https://restaurant-management-frontend-xxxx.vercel.app/order";
+    private static final String CUSTOMER_APP_BASE_URL = "https://restaurant-management-frontend-gamma.vercel.app/order";
 
     public TableService(RestaurantTableRepository tableRepository,
                         RestaurantRepository restaurantRepository,
