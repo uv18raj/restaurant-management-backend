@@ -21,8 +21,7 @@ public class TableService {
     private final RestaurantRepository restaurantRepository;
     private final QrCodeGenerator qrCodeGenerator;
 
-    // Change this to your actual frontend URL later
-    private static final String CUSTOMER_APP_BASE_URL = "http://localhost:3000/order";
+    private static final String CUSTOMER_APP_BASE_URL = "https://restaurant-management-frontend-xxxx.vercel.app/order";
 
     public TableService(RestaurantTableRepository tableRepository,
                         RestaurantRepository restaurantRepository,
