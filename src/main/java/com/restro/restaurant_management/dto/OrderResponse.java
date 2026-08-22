@@ -14,6 +14,8 @@ import java.util.List;
 @AllArgsConstructor
 public class OrderResponse {
     private Long id;
+    private Integer orderNumber;
+    private String restaurantName;
     private String customerName;
     private String customerContact;
     private String tableNumber;
@@ -21,5 +23,7 @@ public class OrderResponse {
     private BigDecimal totalAmount;
     private LocalDateTime estimatedReadyAt;
     private LocalDateTime createdAt;
+    private String paymentStatus;  // "UNPAID" | "PENDING_CASH" | "PAID"
+    private String paymentMethod;  // null | "MOCK" | "CASH"
     private List<OrderItemResponse> items;
 }

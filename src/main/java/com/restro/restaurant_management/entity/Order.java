@@ -16,6 +16,10 @@ public class Order {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Sequential per-restaurant order number (Hotel A: 1,2,3... Hotel B: 1,2,3... independently)
+    @Column(name = "order_number")
+    private Integer orderNumber;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "restaurant_id", nullable = false)
     private Restaurant restaurant;

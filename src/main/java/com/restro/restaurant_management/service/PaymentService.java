@@ -5,6 +5,7 @@ import com.restro.restaurant_management.dto.PaymentResponse;
 import com.restro.restaurant_management.entity.*;
 import com.restro.restaurant_management.exception.BadRequestException;
 import com.restro.restaurant_management.exception.ResourceNotFoundException;
+import com.restro.restaurant_management.exception.UnauthorizedException;
 import com.restro.restaurant_management.repository.*;
 import com.restro.restaurant_management.util.PdfReceiptGenerator;
 import org.springframework.stereotype.Service;
@@ -39,17 +40,44 @@ public class PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         if (paymentRepository.findByOrderId(order.getId()).isPresent()) {
-            throw new BadRequestException("This order has already been paid for");
+            throw new BadRequestException("A payment already exists for this order");
         }
+
+        String method = request.getMethod() != null ? request.getMethod().toUpperCase() : "MOCK";
+        boolean isCash = "CASH".equals(method);
 
         Payment payment = new Payment();
         payment.setOrder(order);
         payment.setAmount(order.getTotalAmount());
-        payment.setMethod(request.getMethod() != null ? request.getMethod() : "MOCK");
-        payment.setStatus(PaymentStatus.SUCCESS); // mock: always succeeds
-        payment.setTransactionRef("MOCK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        payment.setPaidAt(LocalDateTime.now());
+        payment.setMethod(method);
+        // Cash payments start PENDING until staff confirms they physically collected it.
+        // Online/mock payments succeed immediately.
+        payment.setStatus(isCash ? PaymentStatus.PENDING : PaymentStatus.SUCCESS);
+        payment.setTransactionRef(isCash ? "CASH-AT-COUNTER" : "MOCK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        payment.setPaidAt(isCash ? null : LocalDateTime.now());
 
+        Payment saved = paymentRepository.save(payment);
+
+        return new PaymentResponse(
+                saved.getId(), order.getId(), saved.getAmount(),
+                saved.getStatus(), saved.getTransactionRef(), saved.getPaidAt()
+        );
+    }
+
+    @Transactional
+    public PaymentResponse markCashCollected(Long restaurantId, Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        if (!order.getRestaurant().getId().equals(restaurantId)) {
+            throw new UnauthorizedException("You don't have permission to update this order's payment");
+        }
+
+        Payment payment = paymentRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new BadRequestException("No pending cash payment found for this order"));
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setPaidAt(LocalDateTime.now());
         Payment saved = paymentRepository.save(payment);
 
         return new PaymentResponse(
@@ -64,6 +92,10 @@ public class PaymentService {
 
         Payment payment = paymentRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new BadRequestException("This order has not been paid for yet"));
+
+        if (payment.getStatus() != PaymentStatus.SUCCESS) {
+            throw new BadRequestException("Payment for this order is still pending");
+        }
 
         List<OrderItem> orderItems = orderItemRepository.findByOrderId(orderId);
 

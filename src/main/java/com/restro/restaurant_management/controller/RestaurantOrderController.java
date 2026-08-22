@@ -1,8 +1,10 @@
 package com.restro.restaurant_management.controller;
 
 import com.restro.restaurant_management.dto.OrderResponse;
+import com.restro.restaurant_management.dto.PaymentResponse;
 import com.restro.restaurant_management.dto.UpdateOrderStatusRequest;
 import com.restro.restaurant_management.service.OrderService;
+import com.restro.restaurant_management.service.PaymentService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -15,9 +17,11 @@ import java.util.List;
 public class RestaurantOrderController {
 
     private final OrderService orderService;
+    private final PaymentService paymentService;
 
-    public RestaurantOrderController(OrderService orderService) {
+    public RestaurantOrderController(OrderService orderService, PaymentService paymentService) {
         this.orderService = orderService;
+        this.paymentService = paymentService;
     }
 
     @GetMapping
@@ -38,5 +42,11 @@ public class RestaurantOrderController {
                                                       Authentication authentication) {
         Long restaurantId = (Long) authentication.getPrincipal();
         return ResponseEntity.ok(orderService.updateOrderStatus(restaurantId, orderId, request.getStatus()));
+    }
+
+    @PatchMapping("/{orderId}/mark-cash-paid")
+    public ResponseEntity<PaymentResponse> markCashPaid(@PathVariable Long orderId, Authentication authentication) {
+        Long restaurantId = (Long) authentication.getPrincipal();
+        return ResponseEntity.ok(paymentService.markCashCollected(restaurantId, orderId));
     }
 }

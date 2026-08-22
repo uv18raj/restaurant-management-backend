@@ -33,6 +33,12 @@ public class Restaurant {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    @Column(name = "reset_token", length = 100)
+    private String resetToken;
+
+    @Column(name = "reset_token_expiry")
+    private LocalDateTime resetTokenExpiry;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

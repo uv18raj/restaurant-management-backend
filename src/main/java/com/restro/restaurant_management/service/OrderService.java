@@ -21,17 +21,20 @@ public class OrderService {
     private final MenuItemRepository menuItemRepository;
     private final RestaurantRepository restaurantRepository;
     private final RestaurantTableRepository tableRepository;
+    private final PaymentRepository paymentRepository;
 
     public OrderService(OrderRepository orderRepository,
                         OrderItemRepository orderItemRepository,
                         MenuItemRepository menuItemRepository,
                         RestaurantRepository restaurantRepository,
-                        RestaurantTableRepository tableRepository) {
+                        RestaurantTableRepository tableRepository,
+                        PaymentRepository paymentRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.menuItemRepository = menuItemRepository;
         this.restaurantRepository = restaurantRepository;
         this.tableRepository = tableRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional
@@ -46,7 +49,6 @@ public class OrderService {
             throw new BadRequestException("Invalid table for this restaurant");
         }
 
-        // Create the order shell first (total = 0 for now, we'll fill it in as we go)
         Order order = new Order();
         order.setRestaurant(restaurant);
         order.setTable(table);
@@ -54,6 +56,9 @@ public class OrderService {
         order.setCustomerContact(request.getCustomerContact());
         order.setStatus(OrderStatus.PLACED);
         order.setTotalAmount(BigDecimal.ZERO);
+
+        long countSoFar = orderRepository.countByRestaurantId(restaurant.getId());
+        order.setOrderNumber((int) countSoFar + 1);
 
         Order savedOrder = orderRepository.save(order);
 
@@ -66,7 +71,6 @@ public class OrderService {
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Menu item not found: " + itemReq.getMenuItemId()));
 
-            // Make sure this item actually belongs to this restaurant (prevents cross-restaurant tampering)
             if (!menuItem.getRestaurant().getId().equals(restaurant.getId())) {
                 throw new BadRequestException("Item does not belong to this restaurant: " + menuItem.getName());
             }
@@ -79,7 +83,7 @@ public class OrderService {
             orderItem.setOrder(savedOrder);
             orderItem.setMenuItem(menuItem);
             orderItem.setQuantity(itemReq.getQuantity());
-            orderItem.setPriceAtOrder(menuItem.getPrice()); // snapshot the current price
+            orderItem.setPriceAtOrder(menuItem.getPrice());
 
             orderItemRepository.save(orderItem);
 
@@ -94,22 +98,22 @@ public class OrderService {
             ));
         }
 
-        // Now that we know the real total, update the order
         savedOrder.setTotalAmount(total);
         savedOrder.setEstimatedReadyAt(LocalDateTime.now().plusMinutes(maxPrepTime));
         Order finalOrder = orderRepository.save(savedOrder);
 
         return new OrderResponse(
-                finalOrder.getId(), finalOrder.getCustomerName(), finalOrder.getCustomerContact(),
+                finalOrder.getId(), finalOrder.getOrderNumber(), restaurant.getName(),
+                finalOrder.getCustomerName(), finalOrder.getCustomerContact(),
                 table.getTableNumber(), finalOrder.getStatus(), finalOrder.getTotalAmount(),
-                finalOrder.getEstimatedReadyAt(), finalOrder.getCreatedAt(), itemResponses
+                finalOrder.getEstimatedReadyAt(), finalOrder.getCreatedAt(),
+                "UNPAID", null, itemResponses
         );
     }
 
     public OrderResponse getOrderStatus(Long orderId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
-
         return toOrderResponse(order);
     }
 
@@ -140,7 +144,6 @@ public class OrderService {
 
         order.setStatus(newStatus);
         Order updated = orderRepository.save(order);
-
         return toOrderResponse(updated);
     }
 
@@ -152,10 +155,21 @@ public class OrderService {
                 ))
                 .toList();
 
+        String paymentStatus = "UNPAID";
+        String paymentMethod = null;
+        var paymentOpt = paymentRepository.findByOrderId(order.getId());
+        if (paymentOpt.isPresent()) {
+            Payment payment = paymentOpt.get();
+            paymentMethod = payment.getMethod();
+            paymentStatus = payment.getStatus() == PaymentStatus.SUCCESS ? "PAID" : "PENDING_CASH";
+        }
+
         return new OrderResponse(
-                order.getId(), order.getCustomerName(), order.getCustomerContact(),
+                order.getId(), order.getOrderNumber(), order.getRestaurant().getName(),
+                order.getCustomerName(), order.getCustomerContact(),
                 order.getTable().getTableNumber(), order.getStatus(), order.getTotalAmount(),
-                order.getEstimatedReadyAt(), order.getCreatedAt(), items
+                order.getEstimatedReadyAt(), order.getCreatedAt(),
+                paymentStatus, paymentMethod, items
         );
     }
 }
